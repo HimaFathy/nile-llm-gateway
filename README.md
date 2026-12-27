@@ -22,6 +22,11 @@ latency figures isolate the gateway's own cost.
 | cache hit rate, 200 requests over 10 prompts, sequential | **0.95** (190 hits, 10 misses) | `evidence/load.json` |
 | cache-served latency, p50 / p95 | **1.42 / 2.41 ms** | `evidence/load.json` |
 | requests lost in a 429 storm (200 sent, 80 upstream 429s) | **0** (186 delivered, 14 rejected with `Retry-After`) | `evidence/storm.json` |
+| streaming time to first byte, direct vs gateway | 17.52 / 19.71 ms (**+2.19 ms**) | `evidence/stream.json` |
+| streaming total, direct vs gateway | 125.03 / 129.43 ms (**+4.40 ms**) | `evidence/stream.json` |
+| stream chunks forwarded intact | 9 of 9 per stream | `evidence/stream.json` |
+| two replicas, per-process cache | 0.80 hit rate, **20** upstream calls for 100 requests | `evidence/shared.json` |
+| two replicas, shared cache | 0.90 hit rate, **10** upstream calls | `evidence/shared.json` |
 | throughput, concurrency 1 / 4 / 16 / 32 | 40 / 144 / 201 / 171 req/s | `evidence/load.json` |
 | p95 latency, concurrency 1 / 4 / 16 / 32 | 25 / 32 / 137 / 376 ms | `evidence/load.json` |
 
@@ -55,8 +60,23 @@ client ─▶ auth bucket ─▶ cache ─▶ single-flight ─▶ breaker ─�
   call (single-flight), the semaphore sheds load with 503 when the concurrency
   cap is reached, and shutdown drains in-flight requests before closing the
   client.
-- `metrics.py` - counters plus p50/p95/p99 over a bounded latency window,
-  exposed at `GET /metrics` together with cache and breaker state.
+- `shared.py` - the cache and the circuit breaker in a SQLite file, so two
+  gateway processes on one host share one cache and one view of provider health.
+  Same interface as the in-memory versions; set `GATEWAY_SHARED_DB` to switch.
+- `metrics.py` - counters plus p50/p95/p99 over a bounded latency window and a
+  separate time-to-first-byte histogram for streams, exposed at `GET /metrics`.
+
+### Streaming
+
+A `stream: true` request is proxied chunk by chunk as server-sent events: the
+gateway holds the upstream connection open and forwards bytes as they arrive,
+so the client sees the first token after the provider's own latency plus about
+two milliseconds. A non-200 upstream answer on a stream is read in full and
+returned as that status. There are no retries on a stream: once the first byte
+reached the client, a retry would duplicate output the caller already saw. If
+the client disconnects, the generator is cancelled and the upstream response is
+closed with it, which is what stops abandoned chat streams from billing; the
+`stream_cancelled` counter records it.
 
 ## Run it
 
@@ -84,6 +104,8 @@ make test      # 15 tests
 make bench     # direct vs gateway latency, writes evidence/overhead.json
 make storm     # 429 storm, fails if any request is lost, writes evidence/storm.json
 make load      # concurrency sweep + cache phases, writes evidence/load.json
+make stream    # streaming TTFB, chunk integrity and cancellation, evidence/stream.json
+make shared    # two replicas with and without a shared cache, evidence/shared.json
 ```
 
 Each script starts its own fake provider and gateway on free ports, waits for
@@ -93,21 +115,26 @@ both to answer, measures, and shuts them down. Nothing leaves the machine.
 
 Part of the deliverable. What this gateway does not do, and what it would cost:
 
-1. **Single process, in-memory state.** The cache, token buckets, breaker and
-   single-flight table live in one process. Run two replicas and each has its own
-   cache (hit rate divides), its own breaker, and coalescing stops working across
-   replicas. A shared cache and a shared breaker need Redis or similar, which is
-   a real dependency this repo does not take on.
+1. **Shared state is one host, not many.** The cache and breaker can be shared
+   across processes through a SQLite file (`GATEWAY_SHARED_DB`), which is enough
+   for two or three replicas on one machine and measured here: 20 upstream calls
+   became 10. It is not enough for a real deployment: SQLite is a single writer,
+   the file has to be on a local filesystem, and a multi-host setup needs Redis
+   or similar. The per-client token buckets and the single-flight table are still
+   per-process, so rate limits multiply by the replica count and identical
+   in-flight requests only coalesce within one replica.
 2. **Retries can duplicate a generation.** A timeout after the provider has
    already billed a completion means the retry pays twice. Retries are safe for
    determinism only when the request is deterministic; for `temperature > 0` the
    gateway will retry and may produce two different completions for one request,
    of which the caller sees one. Fixing this properly needs an idempotency key
    that the provider honours, which not every provider does.
-3. **No streaming.** Server-sent-event responses are not proxied: a `stream:true`
-   request is forwarded but the gateway buffers the body, so the client gets the
-   whole stream at once, or an error if the upstream keeps the connection open.
-   Streaming passthrough with correct cancellation is not implemented.
+3. **Streaming cannot be retried or cached.** A stream that dies mid-flight
+   reaches the client truncated, because a retry after the first byte would
+   duplicate output. Streams are never cached, so a repeated prompt costs a full
+   provider call each time. There is also no backpressure control: a slow client
+   is served as fast as the provider emits, and the memory between them is
+   whatever the socket buffer holds.
 4. **No key validation.** The bearer token is hashed to pick a rate-limit bucket;
    the gateway never checks it against a key store, so any non-empty token is
    accepted and the upstream is the only thing that rejects bad keys. That is a

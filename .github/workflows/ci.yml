@@ -18,3 +18,7 @@ jobs:
         run: python -m pytest -q
       - name: 429 storm must lose no request
         run: make storm
+      - name: Streaming must pass through and cancel
+        run: make stream
+      - name: Two replicas must share one cache
+        run: make shared

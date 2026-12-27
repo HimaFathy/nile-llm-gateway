@@ -6,6 +6,8 @@ import random
 import time
 from dataclasses import dataclass
 
+from contextlib import asynccontextmanager
+
 import httpx
 
 from .config import Settings
@@ -45,6 +47,22 @@ class Upstream:
             return min(retry_after, self.settings.backoff_cap_s)
         base = self.settings.backoff_base_s * (2 ** (attempt - 1))
         return min(self.settings.backoff_cap_s, base * (0.5 + random.random()))
+
+    @asynccontextmanager
+    async def stream(self, body: dict, incoming_headers: dict):
+        """Open a streaming completion.
+
+        No retries here: once the first byte has reached the client, a retry
+        would duplicate output the caller already saw. The caller gets the raw
+        response and decides what to do with a non-200 status.
+        """
+        request = self._client.build_request(
+            "POST", self.settings.upstream_url, json=body, headers=self._headers(incoming_headers))
+        response = await self._client.send(request, stream=True)
+        try:
+            yield response
+        finally:
+            await response.aclose()
 
     async def complete(self, body: dict, incoming_headers: dict) -> UpstreamResult:
         deadline = time.monotonic() + self.settings.retry_budget_s

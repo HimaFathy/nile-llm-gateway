@@ -1,4 +1,4 @@
-.PHONY: test bench storm load verify clean
+.PHONY: test bench storm load stream shared verify clean
 
 test:
 	python3 -m pytest -q
@@ -12,8 +12,14 @@ storm:
 load:
 	PYTHONPATH=src python3 scripts/load_test.py
 
-# All three measurements, and a hard failure if the storm loses a request.
-verify: test storm bench load
+stream:
+	PYTHONPATH=src python3 scripts/bench_stream.py
+
+shared:
+	PYTHONPATH=src python3 scripts/bench_shared.py
+
+# All measurements, and a hard failure if the storm loses a request.
+verify: test storm bench load stream shared
 
 clean:
 	rm -rf .pytest_cache src/*.egg-info

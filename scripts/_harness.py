@@ -52,25 +52,28 @@ def machine_info() -> dict:
 
 @contextlib.contextmanager
 def stack(latency_ms: float = 20, storm_count: int = 0, retry_after: float = 0.0,
-          gateway_env: dict | None = None):
-    up_port, gw_port = free_port(), free_port()
+          gateway_env: dict | None = None, gateways: int = 1):
+    up_port = free_port()
+    gw_ports = [free_port() for _ in range(gateways)]
     env_up = {**os.environ, "FAKE_LATENCY_MS": str(latency_ms),
               "FAKE_STORM_COUNT": str(storm_count), "FAKE_RETRY_AFTER": str(retry_after)}
-    env_gw = {**os.environ,
-              "GATEWAY_UPSTREAM_URL": f"http://127.0.0.1:{up_port}/v1/chat/completions",
-              "PYTHONPATH": str(ROOT / "src"),
-              **(gateway_env or {})}
-    procs = [
-        subprocess.Popen([sys.executable, "-m", "uvicorn", "scripts.fake_upstream:app",
-                          "--port", str(up_port), "--log-level", "warning"], cwd=ROOT, env=env_up),
-        subprocess.Popen([sys.executable, "-m", "uvicorn", "nile_gateway.app:app_factory",
-                          "--factory", "--port", str(gw_port), "--log-level", "warning"],
-                         cwd=ROOT, env=env_gw),
-    ]
+    procs = [subprocess.Popen([sys.executable, "-m", "uvicorn", "scripts.fake_upstream:app",
+                               "--port", str(up_port), "--log-level", "warning"],
+                              cwd=ROOT, env=env_up)]
+    for port in gw_ports:
+        env_gw = {**os.environ,
+                  "GATEWAY_UPSTREAM_URL": f"http://127.0.0.1:{up_port}/v1/chat/completions",
+                  "PYTHONPATH": str(ROOT / "src"),
+                  **(gateway_env or {})}
+        procs.append(subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "nile_gateway.app:app_factory",
+             "--factory", "--port", str(port), "--log-level", "warning"], cwd=ROOT, env=env_gw))
+    urls = [f"http://127.0.0.1:{port}" for port in gw_ports]
     try:
         wait_for(f"http://127.0.0.1:{up_port}/stats")
-        wait_for(f"http://127.0.0.1:{gw_port}/healthz")
-        yield f"http://127.0.0.1:{gw_port}", f"http://127.0.0.1:{up_port}"
+        for url in urls:
+            wait_for(f"{url}/healthz")
+        yield (urls[0] if gateways == 1 else urls), f"http://127.0.0.1:{up_port}"
     finally:
         for proc in procs:
             proc.terminate()

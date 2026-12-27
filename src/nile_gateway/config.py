@@ -35,6 +35,7 @@ class Settings:
     breaker_fail_threshold: int = field(default_factory=lambda: _int("GATEWAY_BREAKER_FAILS", 20))
     breaker_reset_s: float = field(default_factory=lambda: _float("GATEWAY_BREAKER_RESET_S", 5.0))
     max_inflight: int = field(default_factory=lambda: _int("GATEWAY_MAX_INFLIGHT", 64))
+    shared_db: str = field(default_factory=lambda: os.environ.get("GATEWAY_SHARED_DB", ""))
     drain_timeout_s: float = field(default_factory=lambda: _float("GATEWAY_DRAIN_TIMEOUT_S", 15.0))
 
     def validate(self) -> None:

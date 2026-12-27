@@ -10,6 +10,7 @@ class Metrics:
     def __init__(self, window: int = 20000):
         self._lock = threading.Lock()
         self._latencies: deque[float] = deque(maxlen=window)
+        self._ttfb: deque[float] = deque(maxlen=window)
         self._counts: dict[str, int] = {}
         self._started = time.time()
         self.inflight = 0
@@ -22,6 +23,10 @@ class Metrics:
     def observe(self, seconds: float) -> None:
         with self._lock:
             self._latencies.append(seconds)
+
+    def observe_stream_ttfb(self, seconds: float) -> None:
+        with self._lock:
+            self._ttfb.append(seconds)
 
     def enter(self) -> None:
         with self._lock:
@@ -43,6 +48,7 @@ class Metrics:
             "inflight": inflight,
             "peak_inflight": peak,
             "latency_ms": _percentiles(data),
+            "stream_ttfb_ms": _percentiles(sorted(self._ttfb)),
         }
 
 

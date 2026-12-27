@@ -152,3 +152,103 @@ def test_metrics_endpoint_reports_cache_and_breaker(monkeypatch):
     metrics = run_with_app(app, scenario).json()
     assert metrics["cache"]["stores"] == 1
     assert metrics["breaker"]["state"] == "closed"
+
+
+def test_stream_is_passed_through_chunk_by_chunk(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    chunks = [b"data: one\n\n", b"data: two\n\n", b"data: [DONE]\n\n"]
+
+    class FakeResponse:
+        status_code = 200
+
+        async def aiter_raw(self):
+            for chunk in chunks:
+                yield chunk
+
+        async def aread(self):
+            return b""
+
+    @asynccontextmanager
+    async def fake_stream(self, body, headers):
+        yield FakeResponse()
+
+    monkeypatch.setattr("nile_gateway.upstream.Upstream.stream", fake_stream)
+    app = create_app(settings())
+    body = {**BODY, "stream": True}
+
+    async def scenario(client):
+        async with client.stream("POST", "/v1/chat/completions", json=body) as response:
+            received = [chunk async for chunk in response.aiter_raw()]
+            return response.status_code, received
+
+    status, received = run_with_app(app, scenario)
+    assert status == 200
+    assert b"".join(received) == b"".join(chunks)
+
+
+def test_streamed_response_is_not_cached(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    class FakeResponse:
+        status_code = 200
+
+        async def aiter_raw(self):
+            yield b"data: x\n\n"
+
+        async def aread(self):
+            return b""
+
+    calls = {"n": 0}
+
+    @asynccontextmanager
+    async def fake_stream(self, body, headers):
+        calls["n"] += 1
+        yield FakeResponse()
+
+    monkeypatch.setattr("nile_gateway.upstream.Upstream.stream", fake_stream)
+    app = create_app(settings())
+    body = {**BODY, "stream": True}
+
+    async def scenario(client):
+        for _ in range(2):
+            async with client.stream("POST", "/v1/chat/completions", json=body) as response:
+                _ = [chunk async for chunk in response.aiter_raw()]
+        return await client.get("/metrics")
+
+    metrics = run_with_app(app, scenario).json()
+    assert calls["n"] == 2
+    assert metrics["cache"]["stores"] == 0
+    assert metrics["requests"]["requests"]["stream_delivered"] == 2
+
+
+def test_stream_measures_time_to_first_byte(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    class FakeResponse:
+        status_code = 200
+
+        async def aiter_raw(self):
+            await asyncio.sleep(0.01)
+            yield b"data: x\n\n"
+
+        async def aread(self):
+            return b""
+
+    @asynccontextmanager
+    async def fake_stream(self, body, headers):
+        yield FakeResponse()
+
+    monkeypatch.setattr("nile_gateway.upstream.Upstream.stream", fake_stream)
+    app = create_app(settings())
+    body = {**BODY, "stream": True}
+
+    async def scenario(client):
+        async with client.stream("POST", "/v1/chat/completions", json=body) as response:
+            _ = [chunk async for chunk in response.aiter_raw()]
+        return await client.get("/metrics")
+
+    metrics = run_with_app(app, scenario).json()
+    ttfb = metrics["requests"]["stream_ttfb_ms"]
+    assert ttfb["count"] == 1
+    assert ttfb["p50"] >= 5
