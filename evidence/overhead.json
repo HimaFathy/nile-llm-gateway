@@ -1,0 +1,35 @@
+{
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_count": 1,
+    "python": "3.10.12",
+    "platform": "Linux-7.3.4-x86_64-with-glibc2.35"
+  },
+  "requests_per_side": 200,
+  "upstream_latency_ms": 20,
+  "direct_ms": {
+    "p50": 21.56,
+    "p95": 22.27,
+    "p99": 22.71,
+    "mean": 21.64
+  },
+  "gateway_ms": {
+    "p50": 24.11,
+    "p95": 24.97,
+    "p99": 25.68,
+    "mean": 24.2
+  },
+  "overhead_ms": {
+    "p50": 2.55,
+    "p95": 2.7,
+    "p99": 2.97
+  },
+  "gateway_cache": {
+    "entries": 220,
+    "hits": 0,
+    "misses": 220,
+    "stores": 220,
+    "evictions": 0,
+    "hit_rate": 0.0
+  }
+}
