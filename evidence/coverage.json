@@ -1,0 +1,54 @@
+{
+  "files": {
+    "src/nile_gateway/__init__.py": {
+      "lines": 2,
+      "covered": 2,
+      "pct": 100.0
+    },
+    "src/nile_gateway/app.py": {
+      "lines": 177,
+      "covered": 139,
+      "pct": 78.5
+    },
+    "src/nile_gateway/breaker.py": {
+      "lines": 36,
+      "covered": 35,
+      "pct": 97.2
+    },
+    "src/nile_gateway/cache.py": {
+      "lines": 52,
+      "covered": 51,
+      "pct": 98.1
+    },
+    "src/nile_gateway/config.py": {
+      "lines": 25,
+      "covered": 23,
+      "pct": 92.0
+    },
+    "src/nile_gateway/metrics.py": {
+      "lines": 33,
+      "covered": 33,
+      "pct": 100.0
+    },
+    "src/nile_gateway/ratelimit.py": {
+      "lines": 22,
+      "covered": 21,
+      "pct": 95.5
+    },
+    "src/nile_gateway/shared.py": {
+      "lines": 74,
+      "covered": 69,
+      "pct": 93.2
+    },
+    "src/nile_gateway/upstream.py": {
+      "lines": 67,
+      "covered": 58,
+      "pct": 86.6
+    }
+  },
+  "total": {
+    "lines": 488,
+    "covered": 431,
+    "pct": 88.3
+  }
+}

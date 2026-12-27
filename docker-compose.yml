@@ -1,0 +1,21 @@
+# Reproduce the measurements without a provider account:
+#   docker compose up --build
+# The gateway listens on :8080 and points at the fake provider on :9001.
+services:
+  provider:
+    build: .
+    command: ["uvicorn", "scripts.fake_upstream:app", "--host", "0.0.0.0", "--port", "9001"]
+    environment:
+      FAKE_LATENCY_MS: "20"
+    ports:
+      - "9001:9001"
+
+  gateway:
+    build: .
+    environment:
+      GATEWAY_UPSTREAM_URL: "http://provider:9001/v1/chat/completions"
+      GATEWAY_RATE_LIMIT_PER_MIN: "6000"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - provider

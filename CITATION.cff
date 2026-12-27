@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If this project helped your work, cite it as below."
+title: "nile-llm-gateway"
+abstract: "A provider-fronting gateway for OpenAI-compatible chat completions with caching, coalescing and measured overload behaviour"
+authors:
+  - family-names: Fathy
+    given-names: Ebrahim
+repository-code: "https://github.com/HimaFathy/nile-llm-gateway"
+license: MIT

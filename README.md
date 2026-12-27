@@ -100,7 +100,7 @@ curl -s localhost:8080/metrics | python3 -m json.tool
 ## Reproduce the numbers
 
 ```bash
-make test      # 15 tests
+make test      # 29 tests
 make bench     # direct vs gateway latency, writes evidence/overhead.json
 make storm     # 429 storm, fails if any request is lost, writes evidence/storm.json
 make load      # concurrency sweep + cache phases, writes evidence/load.json
@@ -171,6 +171,29 @@ scripts/fake_upstream.py       stand-in provider with a scripted 429 storm
 scripts/bench_overhead.py      direct vs gateway latency
 scripts/storm_429.py           429 storm, asserts zero loss
 scripts/load_test.py           concurrency sweep and cache phases
-tests/                         15 unit and integration tests
+tests/                         29 unit and integration tests
 evidence/                      the runs behind every number above
 ```
+
+## Run it in one command
+
+```bash
+docker compose up --build        # gateway on :8080, local fake provider on :9001
+curl -s localhost:8080/v1/chat/completions \
+  -H 'authorization: Bearer local' -H 'content-type: application/json' \
+  -d '{"model":"fake-small","messages":[{"role":"user","content":"hello"}]}'
+curl -sN localhost:8080/v1/chat/completions \
+  -H 'authorization: Bearer local' -H 'content-type: application/json' \
+  -d '{"model":"fake-small","stream":true,"messages":[{"role":"user","content":"hello"}]}'
+```
+
+Against a real provider, set `GATEWAY_UPSTREAM_URL` (and `GATEWAY_UPSTREAM_KEY`
+if the provider needs one) and run the same image.
+
+## More than the README
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - the request path, the state
+  model, and the decisions that are easy to get wrong.
+- `evidence/` - the run behind every number: `overhead.json`, `load.json`,
+  `storm.json`, `stream.json`, `shared.json`, `coverage.json` (line coverage of
+  `src/` is 88.3%, measured with `make coverage` using the standard library).

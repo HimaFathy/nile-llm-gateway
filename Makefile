@@ -1,4 +1,4 @@
-.PHONY: test bench storm load stream shared verify clean
+.PHONY: coverage test bench storm load stream shared verify clean
 
 test:
 	python3 -m pytest -q
@@ -23,3 +23,6 @@ verify: test storm bench load stream shared
 
 clean:
 	rm -rf .pytest_cache src/*.egg-info
+
+coverage:
+	PYTHONPATH=src python3 scripts/coverage.py
