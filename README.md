@@ -36,6 +36,11 @@ a production figure. And "zero loss" is defined precisely below: every request
 that reached the gateway left with exactly one response, and no request that the
 gateway accepted was dropped silently.
 
+![A capture of a streamed completion and the metrics endpoint](docs/demo.gif)
+
+*The GIF is a capture of a real streamed request and `GET /metrics` from a local
+run against the fake provider, not a mock.*
+
 ## How it works
 
 ```
